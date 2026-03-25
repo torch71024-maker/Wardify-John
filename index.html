@@ -1183,9 +1183,61 @@ function bgBlackRipples(c){
   return ()=>{ stop(); rmR(); };
 }
 
+/* ══════════════════════════════════════════════
+   Situation Quotations — Lime Rice Rain (LIGHT-ish)
+══════════════════════════════════════════════ */
+function bgLimeRiceRain(c){
+  let W,H; const ctx=initCanvas(c); W=c.width; H=c.height;
+  function mkRice(){
+    const len=14+Math.random()*24;
+    return {
+      x: Math.random()*W,
+      y: -len - Math.random()*H,
+      len,
+      w: 3+Math.random()*3.5,
+      spd: 1.4+Math.random()*2.8,
+      rot: (Math.random()-.5)*.55,
+      rotSpd: (Math.random()-.5)*.012,
+      hue: 52+Math.random()*18,  // yellow-gold
+      al: .55+Math.random()*.42,
+    };
+  }
+  const grains = Array.from({length:120},()=>{
+    const g=mkRice(); g.y=Math.random()*H; return g;
+  });
+  const stop=mkLoop(()=>{
+    // Lime green background
+    const lg=ctx.createLinearGradient(0,0,0,H);
+    lg.addColorStop(0,'#6abf30');
+    lg.addColorStop(1,'#7dd640');
+    ctx.fillStyle=lg; ctx.fillRect(0,0,W,H);
+
+    grains.forEach(g=>{
+      g.y += g.spd;
+      g.rot += g.rotSpd;
+      if(g.y > H+g.len+20){ Object.assign(g, mkRice()); g.x=Math.random()*W; }
+      ctx.save();
+      ctx.translate(g.x, g.y);
+      ctx.rotate(g.rot);
+      ctx.globalAlpha = g.al;
+      // Draw elongated oval (rice grain shape)
+      ctx.shadowBlur = 6;
+      ctx.shadowColor = `hsla(${g.hue},100%,70%,.6)`;
+      ctx.fillStyle = `hsl(${g.hue},100%,72%)`;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, g.w*.5, g.len*.5, 0, 0, Math.PI*2);
+      ctx.fill();
+      ctx.restore();
+    });
+    ctx.globalAlpha=1; ctx.shadowBlur=0;
+  });
+  const rmR=makeResizer(c,()=>{W=c.width;H=c.height;});
+  return ()=>{ stop(); rmR(); };
+}
+
 const BgMgr = {
   cas: null, stops: [null,null], front: 0, current: -1,
-  keyMode: false, savedCh: 1,
+  keyMode: false, savedCh: 1, situationMode: false, savedChSit: 1,
 
   init(){
     this.cas = [document.getElementById('bg-a'), document.getElementById('bg-b')];
@@ -1241,9 +1293,24 @@ const BgMgr = {
     }
   },
 
+  setSituationMode(on){
+    if(on === this.situationMode) return;
+    this.situationMode = on;
+    if(on){
+      this.savedChSit = this.current;
+      this.current = -1;
+      this._crossfade(bgLimeRiceRain, '#6abf30', true);
+    } else {
+      const ch = this.savedChSit || 1;
+      this.current = -1;
+      this.setChapter(ch);
+    }
+  },
+
   setChapter(ch){
     if(this.keyMode) return;
     if(this.toolsMode) return;
+    if(this.situationMode) return;
     if(ch<1||ch>21) return;
     if(ch===this.current) return;
     this.current=ch;
@@ -4123,45 +4190,77 @@ function useLightBlueBg(ref){
     const c=ref.current; if(!c) return;
     let W=c.width=window.innerWidth,H=c.height=window.innerHeight;
     const ctx=c.getContext('2d');
-    const orbs=Array.from({length:8},(_,i)=>({
-      x:Math.random()*W,y:Math.random()*H,r:90+Math.random()*160,
-      vx:(Math.random()-.5)*0.26,vy:(Math.random()-.5)*0.26,
-      hue:195+Math.random()*38,a:0.15+Math.random()*0.2,
-      phase:Math.random()*Math.PI*2,ps:0.005+Math.random()*0.006,
-    }));
-    let sheenX=-W*0.4,raf,t=0;
-    let bgG2=null;
-    function mkBg2(){bgG2=ctx.createLinearGradient(0,0,W,H);bgG2.addColorStop(0,'#b0d8f8');bgG2.addColorStop(0.45,'#d0ecff');bgG2.addColorStop(0.7,'#c4e6ff');bgG2.addColorStop(1,'#a8d4f4');}
-    mkBg2();
+
+    // Rain drops falling vertically
+    function mkDrop(){
+      return {
+        x: Math.random()*W,
+        y: -18 - Math.random()*H,
+        len: 10+Math.random()*22,
+        spd: 3.2+Math.random()*4.5,
+        al: 0.12+Math.random()*0.28,
+      };
+    }
+    const drops = Array.from({length:180},()=>{ const d=mkDrop(); d.y=Math.random()*H; return d; });
+
+    // Ripple rings on surface
+    const ripples = [];
+    let nextRipple = 0;
+
+    let raf,t=0;
     function draw(){
-      raf=requestAnimationFrame(draw);t++;
-      ctx.fillStyle=bgG2;ctx.fillRect(0,0,W,H);
-      orbs.forEach(o=>{
-        o.phase+=o.ps;o.x+=o.vx;o.y+=o.vy;
-        if(o.x<-o.r)o.x=W+o.r;if(o.x>W+o.r)o.x=-o.r;
-        if(o.y<-o.r)o.y=H+o.r;if(o.y>H+o.r)o.y=-o.r;
-        const rr=o.r*(1+Math.sin(o.phase)*0.04);
-        const g=ctx.createRadialGradient(o.x,o.y,0,o.x,o.y,rr);
-        g.addColorStop(0,`hsla(${o.hue},78%,82%,${o.a})`);
-        g.addColorStop(0.5,`hsla(${o.hue},65%,68%,${o.a*0.35})`);
-        g.addColorStop(1,`hsla(${o.hue},55%,60%,0)`);
-        ctx.fillStyle=g;ctx.beginPath();ctx.arc(o.x,o.y,rr,0,Math.PI*2);ctx.fill();
-      });
-      if(t%3===0){
-        sheenX+=2.55;if(sheenX>W*1.4)sheenX=-W*0.4;
-        const sh=ctx.createLinearGradient(sheenX-220,0,sheenX+220,H);
-        sh.addColorStop(0,'rgba(255,255,255,0)');sh.addColorStop(0.5,'rgba(255,255,255,0.065)');sh.addColorStop(1,'rgba(255,255,255,0)');
-        ctx.fillStyle=sh;ctx.fillRect(0,0,W,H);
-      }
-      if(t%2===0){
-        for(let i=0;i<2;i++){
-          const y=((H*0.5*i+t*0.22)%H);
-          ctx.fillStyle=`rgba(255,255,255,${0.024+i*0.005})`;ctx.fillRect(0,y-1,W,2);
+      raf=requestAnimationFrame(draw); t++;
+
+      // Deep blue gradient background
+      const bg=ctx.createLinearGradient(0,0,0,H);
+      bg.addColorStop(0,'#0a1a35');
+      bg.addColorStop(0.5,'#0d2248');
+      bg.addColorStop(1,'#091830');
+      ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
+
+      // Subtle deep glow in centre
+      const cg=ctx.createRadialGradient(W/2,H/2,0,W/2,H/2,Math.min(W,H)*.55);
+      cg.addColorStop(0,'rgba(30,80,180,0.12)');
+      cg.addColorStop(1,'transparent');
+      ctx.fillStyle=cg; ctx.fillRect(0,0,W,H);
+
+      // Rain drops
+      drops.forEach(d=>{
+        d.y += d.spd;
+        if(d.y > H + d.len + 10){
+          // Spawn a ripple where it lands
+          ripples.push({x:d.x, y:H*0.82+Math.random()*H*0.18, r:0, maxR:18+Math.random()*28, al:0.55, spd:0.55+Math.random()*0.4});
+          Object.assign(d, mkDrop()); d.x=Math.random()*W;
         }
+        ctx.save();
+        ctx.globalAlpha=d.al;
+        ctx.strokeStyle='rgba(100,175,255,0.9)';
+        ctx.lineWidth=1;
+        ctx.beginPath();
+        ctx.moveTo(d.x, d.y);
+        ctx.lineTo(d.x, d.y + d.len);
+        ctx.stroke();
+        ctx.restore();
+      });
+
+      // Ripple rings
+      for(let i=ripples.length-1;i>=0;i--){
+        const r=ripples[i];
+        r.r += r.spd;
+        r.al *= 0.93;
+        if(r.al < 0.015 || r.r > r.maxR){ ripples.splice(i,1); continue; }
+        ctx.save();
+        ctx.globalAlpha = r.al;
+        ctx.strokeStyle='rgba(120,190,255,1)';
+        ctx.lineWidth=1;
+        ctx.beginPath();
+        ctx.ellipse(r.x, r.y, r.r, r.r*0.28, 0, 0, Math.PI*2);
+        ctx.stroke();
+        ctx.restore();
       }
     }
     draw();
-    function onRes(){W=c.width=window.innerWidth;H=c.height=window.innerHeight;mkBg2();}
+    function onRes(){W=c.width=window.innerWidth;H=c.height=window.innerHeight;}
     window.addEventListener('resize',onRes);
     return()=>{cancelAnimationFrame(raf);window.removeEventListener('resize',onRes);};
   },[]);
@@ -4476,7 +4575,7 @@ function DragStudyPage({ onBack, initialCustomVerses }){
             <button className="kq-nav-btn" style={{color:'#1848a0',borderColor:'rgba(40,120,220,0.3)',background:'rgba(255,255,255,0.7)'}} onClick={onBack}>← Back</button>
           </div>
           <div style={{paddingTop:'3.5rem',textAlign:'center',marginBottom:'1.5rem'}}>
-            <div style={{fontFamily:'Cinzel,serif',fontSize:'1.5rem',letterSpacing:'.08em',color:'#1848a0',marginBottom:'.25rem',textShadow:'0 2px 10px rgba(60,140,255,0.22)'}}>🧺 Drag Study Game</div>
+            <div style={{fontFamily:'Cinzel,serif',fontSize:'1.5rem',letterSpacing:'.08em',color:'#7ec8f8',marginBottom:'.25rem',textShadow:'0 2px 10px rgba(60,140,255,0.4)'}}>🧺 Drag Study Game</div>
             <div style={{fontStyle:'italic',fontSize:'.84rem',color:'rgba(20,80,190,0.48)'}}>Sort keywords, phrases &amp; FTV jump points into the right chapter basket</div>
           </div>
           <div style={{...card,padding:'1rem 1.1rem',marginBottom:'.75rem'}}>
@@ -5700,7 +5799,589 @@ function SectionLocatorPage({ onBack }){
 }
 
 
-function MoreToolsPage({ onBack, onKeywords, onStudy, onRefMatch, onDrag, onSectionLocator, onOddOneOut }) {
+/* ═══════════════════════════════════════════════════════════
+   SITUATION QUOTATIONS PAGE
+   ═══════════════════════════════════════════════════════════ */
+function SituationQuotationsPage({ onBack }){
+  const [selChs, setSelChs] = useState(new Set([1]));
+  const [phase, setPhase] = useState('setup');    // 'setup' | 'browse'
+  const [quotations, setQuotations] = useState([]);
+  const [qIdx, setQIdx] = useState(0);
+  const [revealed, setRevealed] = useState(false);
+
+  React.useEffect(()=>{
+    if(window.BgMgr) window.BgMgr.setSituationMode(true);
+    return ()=>{ if(window.BgMgr) window.BgMgr.setSituationMode(false); };
+  },[]);
+
+  // ── Verb list for speaker detection ──
+  const SPEECH_VERBS = /\b(said|replied|answered|declared|told|asked|cried|called|shouted|responded|testified|confessed|stated|urged|insisted|exclaimed|warned|commanded|ordered|added|pleaded|demanded|questioned|announced|spoke up|cried out)\b/i;
+
+  // ── Parse a verse text into alternating [narration, quote, narration, quote…] segments ──
+  // Returns array of {type:'narr'|'quote', text}
+  function parseSegments(text){
+    const segs = [];
+    const re = /\"([^\"]*)\"/g;
+    let last = 0, m;
+    while((m = re.exec(text)) !== null){
+      if(m.index > last) segs.push({type:'narr', text: text.slice(last, m.index)});
+      segs.push({type:'quote', text: m[1]});
+      last = m.index + m[0].length;
+    }
+    if(last < text.length) segs.push({type:'narr', text: text.slice(last)});
+    return segs;
+  }
+
+  // ── Extract one quotation per verse (first speaker's run only) ──
+  // A "run" = one or more consecutive quoted segments that belong to the SAME speaker
+  // (i.e. not interrupted by a narration containing a speech verb for a different person).
+  // Returns array of { speaker, context, fullQuote, ref, ch, v }
+  function extractQuotations(ch, verse){
+    const text = verse.t;
+    const segs = parseSegments(text);
+    const quoteSegs = segs.filter(s=>s.type==='quote');
+    if(quoteSegs.length === 0) return [];
+
+    // Must have at least one speech verb anywhere in the verse
+    if(!SPEECH_VERBS.test(text)) return [];
+
+    // Identify the first speaker from the narration BEFORE the first quote
+    const narrBefore = segs.filter((s,i)=>s.type==='narr' && i < segs.indexOf(segs.find(s=>s.type==='quote'))).map(s=>s.text).join(' ');
+    if(!SPEECH_VERBS.test(narrBefore) && !SPEECH_VERBS.test(text.split('"')[0]||'')) {
+      // No attribution before first quote — skip
+      // (handles cases like scripture being "quoted" but no speaker verb)
+      if(!SPEECH_VERBS.test(text)) return [];
+    }
+
+    // Walk segments and collect the first speaker's contiguous quoted run.
+    // A new speech verb in a narration segment between two quotes signals a speaker change.
+    let firstQuoteIdx = segs.findIndex(s=>s.type==='quote');
+    if(firstQuoteIdx < 0) return [];
+
+    // Speaker name: pull from narration before firstQuote
+    let speakerRaw = segs.slice(0, firstQuoteIdx).map(s=>s.text).join(' ');
+    let speaker = extractSpeakerName(speakerRaw);
+
+    // Collect first speaker's run: include subsequent quoted segments only if the
+    // narration between them does NOT introduce a *new* speaker.
+    // An inline attribution like `"Sir," she said, "…"` has a speech verb but no
+    // sentence-ending punctuation — that's the same speaker continuing, not a new one.
+    const runQuotes = [segs[firstQuoteIdx].text];
+    for(let i = firstQuoteIdx + 1; i < segs.length; i++){
+      const seg = segs[i];
+      if(seg.type === 'narr'){
+        if(SPEECH_VERBS.test(seg.text)){
+          // Only stop if there's sentence-ending punctuation (real new speaker).
+          // A narration like ` the woman said, ` has no `.!?` → same speaker, keep going.
+          if(/[.!?]/.test(seg.text)) break;
+        }
+        // No speech verb, or inline attribution without sentence end → continue
+      } else {
+        runQuotes.push(seg.text);
+      }
+    }
+
+    // Build fullQuote: join, strip inner parenthetical asides, clean up
+    const fullQuote = runQuotes
+      .map(q => q
+        .replace(/\s*\([^)]+\)\s*/g, ' ')
+        .trim()
+      )
+      .join(' ')
+      .replace(/\s+/g,' ')
+      .trim();
+
+    if(fullQuote.length < 4) return [];
+    // Skip quotes that are fewer than 5 words — too short to be a meaningful spoken quote
+    if(fullQuote.split(/\s+/).filter(Boolean).length < 5) return [];
+
+    return [{
+      speaker,
+      context: text,
+      fullQuote,
+      ref: `John ${ch}:${verse.v}`,
+      ch,
+      v: verse.v,
+    }];
+  }
+
+  function extractSpeakerName(narrText){
+    if(!narrText || !narrText.trim()) return 'A voice';
+    // Strip leading connectors
+    let s = narrText
+      .replace(/^(Then|And|But|So|Now|Finally|Meanwhile|Again|Later|After this,?|When [^,]+,|In reply,?|At this,?|To this,?|To them,?|To him,?|To her,?|Once more,?)\s+/i, '')
+      .trim();
+    // Pull up to the verb
+    const vm = s.match(/^(.*?)(?:said|replied|answered|declared|told|asked|cried|called|responded|testified|confessed|stated|urged|exclaimed|warned|commanded|ordered|added|pleaded|demanded|announced|spoke up|cried out)\b/i);
+    if(!vm) return 'A voice';
+    let name = vm[1]
+      .replace(/,\s*$/, '')
+      .replace(/\s+/g,' ')
+      .trim();
+    if(!name || name.length < 2) return 'A voice';
+    // Clean up long narration fragments
+    if(name.split(' ').length > 6) name = name.split(' ').slice(0,4).join(' ');
+    return name;
+  }
+
+  // ── Build all quotations from selected chapters ──
+  function buildQuotations(chapters){
+    // First: extract ALL quotes from the entire book for uniqueness computation
+    const allQuotes = [];
+    CHAPTERS_DATA.forEach(cd=>{
+      cd.verses.forEach(v=>{
+        extractQuotations(cd.ch, v).forEach(q=>allQuotes.push(q));
+      });
+    });
+
+    // Now extract from selected chapters and attach uniquePoint
+    // Use ch+v identity for index lookup so each quote is excluded from its own uniqueness check
+    const results = [];
+    CHAPTERS_DATA.forEach(cd=>{
+      if(!chapters.has(cd.ch)) return;
+      cd.verses.forEach(v=>{
+        extractQuotations(cd.ch, v).forEach(q=>{
+          // Find this quote's index in allQuotes by matching ch and v
+          const idx = allQuotes.findIndex(aq => aq.ch === q.ch && aq.v === q.v);
+          results.push({...q, uniquePoint: computeUniquePoint(q.fullQuote, allQuotes, idx)});
+        });
+      });
+    });
+    // Shuffle for randomised order
+    for(let i = results.length - 1; i > 0; i--){
+      const j = Math.floor(Math.random() * (i + 1));
+      [results[i], results[j]] = [results[j], results[i]];
+    }
+    return results;
+  }
+
+  // ── Unique point: shortest word-prefix of this quote not shared by any other ──
+  // Uses index-based exclusion so two quotes with the same text are still treated separately.
+  function computeUniquePoint(quote, allQuotes, selfIdx){
+    const normalize = s => s.toLowerCase().replace(/[^a-z0-9 ]/g,'').replace(/\s+/g,' ').trim();
+    const nQuote = normalize(quote);
+    const words = nQuote.split(' ');
+    // Exclude only the exact entry at selfIdx (not all entries with the same text)
+    const others = allQuotes
+      .filter((_, i) => i !== selfIdx)
+      .map(q => normalize(q.fullQuote));
+    // For prefix checking, add a trailing space so "sir" doesn't match "sirius"
+    for(let len = 1; len <= words.length; len++){
+      const prefix = words.slice(0, len).join(' ');
+      if(!others.some(o => o === prefix || o.startsWith(prefix + ' '))) {
+        // Return with original casing preserved
+        const origWords = quote.split(/\s+/);
+        return origWords.slice(0, len).join(' ');
+      }
+    }
+    return quote;
+  }
+
+  const allChapters = CHAPTERS_DATA.map(cd=>cd.ch);
+
+  function startBrowse(){
+    const qs = buildQuotations(selChs);
+    if(qs.length === 0) return;
+    setQuotations(qs);
+    setQIdx(0);
+    setRevealed(false);
+    setPhase('browse');
+  }
+
+  // Count quotes quickly for setup screen
+  function countQuotes(chapters){
+    let n = 0;
+    CHAPTERS_DATA.forEach(cd=>{
+      if(!chapters.has(cd.ch)) return;
+      cd.verses.forEach(v=>{ n += extractQuotations(cd.ch,v).length; });
+    });
+    return n;
+  }
+
+  const sqCard = {
+    background:'rgba(0,0,0,0.35)',
+    border:'1px solid rgba(0,0,0,0.45)',
+    borderRadius:14,
+    padding:'1.4rem 1.6rem',
+    backdropFilter:'blur(6px)',
+    marginBottom:'1rem',
+  };
+  const sqLabel = {
+    fontFamily:"'Cinzel',serif",
+    fontSize:'.58rem',
+    letterSpacing:'.15em',
+    color:'rgba(0,0,0,0.55)',
+    marginBottom:'.5rem',
+  };
+  const sqBtn = {
+    fontFamily:"'Cinzel',serif",
+    fontSize:'.78rem',
+    letterSpacing:'.07em',
+    padding:'.58rem 1.6rem',
+    borderRadius:8,
+    border:'none',
+    cursor:'pointer',
+    transition:'all .18s',
+    background:'rgba(0,0,0,0.55)',
+    color:'#f5e8a0',
+    fontWeight:600,
+  };
+  const sqBtnGhost = {
+    ...sqBtn,
+    background:'rgba(0,0,0,0.25)',
+    color:'rgba(0,0,0,0.55)',
+    border:'1px solid rgba(0,0,0,0.25)',
+  };
+
+  /* ── SETUP ── */
+  if(phase === 'setup'){
+    const total = countQuotes(selChs);
+    return (
+      <div style={{minHeight:'100vh',position:'relative'}}>
+        <div style={{position:'fixed',top:'1.1rem',left:'1rem',zIndex:60}}>
+          <button className="kq-nav-btn" onClick={onBack} style={{background:'rgba(0,0,0,0.55)',color:'#f5e8a0',borderColor:'rgba(0,0,0,0.4)'}}>← Back</button>
+        </div>
+        <div style={{maxWidth:640,margin:'0 auto',padding:'5rem 1rem 4rem',fontFamily:"'Crimson Pro',serif"}}>
+          <div style={{textAlign:'center',marginBottom:'2rem'}}>
+            <div style={{fontFamily:"'Cinzel',serif",fontSize:'clamp(1.3rem,4vw,2rem)',fontWeight:600,letterSpacing:'.08em',color:'rgba(0,0,0,0.75)',textShadow:'0 1px 0 rgba(255,255,255,0.25)',marginBottom:'.3rem'}}>
+              Situation Quotations
+            </div>
+            <div style={{fontStyle:'italic',fontSize:'.9rem',color:'rgba(0,0,0,0.5)',background:'rgba(0,0,0,0.15)',display:'inline-block',padding:'.2rem .8rem',borderRadius:20}}>
+              What was the unique start of each spoken word?
+            </div>
+          </div>
+
+          <div style={{...sqCard,marginBottom:'1rem'}}>
+            <div style={sqLabel}>SELECT CHAPTERS</div>
+            <div style={{display:'flex',flexWrap:'wrap',gap:'.4rem',justifyContent:'center',marginBottom:'.8rem'}}>
+              {allChapters.map(ch=>{
+                const on=selChs.has(ch);
+                return (
+                  <button key={ch} onClick={()=>setSelChs(p=>{const n=new Set(p); n.has(ch)?n.delete(ch):n.add(ch); return n;})}
+                    style={{fontFamily:"'Cinzel',serif",fontSize:'.72rem',width:'2.5rem',height:'2.5rem',borderRadius:8,
+                      border:`1px solid ${on?'rgba(0,0,0,0.6)':'rgba(0,0,0,0.25)'}`,
+                      background:on?'rgba(0,0,0,0.5)':'rgba(255,255,255,0.2)',
+                      color:on?'#f5e8a0':'rgba(0,0,0,0.5)',cursor:'pointer',transition:'all .14s'}}>
+                    {ch}
+                  </button>
+                );
+              })}
+            </div>
+            <div style={{display:'flex',gap:'.5rem',justifyContent:'center',marginBottom:'.6rem'}}>
+              <button onClick={()=>setSelChs(new Set(allChapters))} style={{...sqBtnGhost,fontSize:'.68rem',padding:'.3rem .9rem'}}>All</button>
+              <button onClick={()=>setSelChs(new Set())} style={{...sqBtnGhost,fontSize:'.68rem',padding:'.3rem .9rem'}}>None</button>
+            </div>
+            <div style={{textAlign:'center',fontFamily:"'Cinzel',serif",fontSize:'.62rem',color:'rgba(0,0,0,0.45)'}}>
+              {total} quotation{total!==1?'s':''} in selected chapters
+            </div>
+          </div>
+
+          <div style={{textAlign:'center',marginTop:'1.4rem'}}>
+            <button onClick={startBrowse} disabled={selChs.size===0||total===0}
+              style={{...sqBtn,fontSize:'.9rem',padding:'.72rem 2.4rem',
+                background:'rgba(0,0,0,0.6)',
+                opacity:selChs.size===0||total===0?.4:1,
+                cursor:selChs.size===0||total===0?'default':'pointer',
+                boxShadow:'0 4px 20px rgba(0,0,0,0.25)'}}>
+              Begin
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  /* ── BROWSE ── */
+  const q = quotations[qIdx];
+  if(!q) return null;
+
+  return (
+    <div style={{minHeight:'100vh',position:'relative'}}>
+      <div style={{position:'fixed',top:'1.1rem',left:'1rem',zIndex:60}}>
+        <button className="kq-nav-btn" onClick={()=>{setPhase('setup');setRevealed(false);}}
+          style={{background:'rgba(0,0,0,0.55)',color:'#f5e8a0',borderColor:'rgba(0,0,0,0.4)'}}>← Back</button>
+      </div>
+      <div style={{position:'fixed',top:'1.1rem',right:'1rem',zIndex:60,
+        fontFamily:"'Cinzel',serif",fontSize:'.7rem',color:'rgba(0,0,0,0.55)',
+        background:'rgba(0,0,0,0.2)',padding:'.3rem .8rem',borderRadius:20}}>
+        {qIdx+1} / {quotations.length}
+      </div>
+
+      <div style={{maxWidth:640,margin:'0 auto',padding:'5rem 1rem 4rem',fontFamily:"'Crimson Pro',serif"}}>
+        <div style={{textAlign:'center',marginBottom:'1.6rem'}}>
+          <div style={{fontFamily:"'Cinzel',serif",fontSize:'1.5rem',fontWeight:600,letterSpacing:'.08em',color:'rgba(0,0,0,0.72)',textShadow:'0 1px 0 rgba(255,255,255,0.2)'}}>
+            Situation Quotations
+          </div>
+        </div>
+
+        {/* Unique Point only — no speaker, no ref */}
+        <div style={sqCard}>
+          <div style={sqLabel}>UNIQUE POINT OF QUOTE</div>
+          <div style={{fontSize:'1.3rem',lineHeight:1.65,fontWeight:700,color:'rgba(0,0,0,0.88)'}}>
+            {q.uniquePoint}
+          </div>
+          <div style={{fontSize:'1.15rem',color:'rgba(0,0,0,0.32)',marginTop:'.35rem',letterSpacing:'.05em'}}>
+            …
+          </div>
+        </div>
+
+        {/* Show Answer / revealed */}
+        {!revealed ? (
+          <div style={{textAlign:'center',marginBottom:'1rem'}}>
+            <button onClick={()=>setRevealed(true)} style={{...sqBtn,boxShadow:'0 4px 16px rgba(0,0,0,0.25)'}}>
+              Show Answer
+            </button>
+          </div>
+        ) : (
+          <div style={{...sqCard,borderColor:'rgba(0,0,0,0.55)',background:'rgba(0,0,0,0.45)'}}>
+            <div style={{...sqLabel,color:'rgba(255,240,150,0.85)'}}>VERSE</div>
+            <div style={{fontFamily:"'Cinzel',serif",fontSize:'.72rem',color:'rgba(255,230,120,0.65)',letterSpacing:'.07em',marginBottom:'.55rem'}}>
+              {q.ref}
+            </div>
+            <div style={{fontSize:'1.05rem',lineHeight:1.75,color:'rgba(255,250,200,0.92)',fontStyle:'italic'}}>
+              {q.context}
+            </div>
+          </div>
+        )}
+
+        {/* Navigation — always at bottom */}
+        <div style={{display:'flex',gap:'.8rem',justifyContent:'center',marginTop:'1rem',flexWrap:'wrap'}}>
+          <button onClick={()=>{if(qIdx>0){setQIdx(qIdx-1);setRevealed(false);}}}
+            disabled={qIdx===0}
+            style={{...sqBtnGhost,opacity:qIdx===0?.35:1,cursor:qIdx===0?'default':'pointer'}}>
+            ← Prev
+          </button>
+          <button onClick={()=>{if(qIdx<quotations.length-1){setQIdx(qIdx+1);setRevealed(false);}}}
+            disabled={qIdx>=quotations.length-1}
+            style={{...sqBtn,opacity:qIdx>=quotations.length-1?.35:1,cursor:qIdx>=quotations.length-1?'default':'pointer'}}>
+            Next →
+          </button>
+        </div>
+        <div style={{display:'flex',gap:'.6rem',justifyContent:'center',marginTop:'.8rem'}}>
+          <button onClick={()=>{setPhase('setup');setRevealed(false);}} style={{...sqBtnGhost,fontSize:'.68rem',padding:'.3rem .9rem'}}>
+            Change Chapters
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════
+   ANSWER JUDGE MATERIAL PAGE
+   ═══════════════════════════════════════════════════════════ */
+function AnswerJudgeMaterialPage({ onBack }){
+  const [ajPhase, setAjPhase] = useState('chapters'); // 'chapters' | 'verses' | 'reader'
+  const [ajCh, setAjCh] = useState(null);
+  const [ajVerse, setAjVerse] = useState(null);
+  const [searchInput, setSearchInput] = useState('');
+  const [searchRefs, setSearchRefs] = useState(null);
+
+  // ALL hooks at top level — no hooks after conditional returns
+  const readerRef = React.useRef(null);
+  React.useEffect(()=>{
+    if(ajPhase === 'reader'){
+      setTimeout(()=>{
+        const el = document.getElementById('aj-selected-verse');
+        if(el) el.scrollIntoView({behavior:'smooth', block:'center'});
+      }, 120);
+    }
+  }, [ajPhase, ajCh, ajVerse]);
+
+  const allChapters = CHAPTERS_DATA.map(cd => cd.ch);
+
+  function getVerseList(ch){
+    return CHAPTERS_DATA.find(cd => cd.ch === ch)?.verses || [];
+  }
+
+  function openVerse(ch, v){
+    setAjCh(ch); setAjVerse(v);
+    setSearchInput(''); setSearchRefs(null);
+    setAjPhase('reader');
+  }
+
+  function getContextVerses(ch, v){
+    const all = [];
+    CHAPTERS_DATA.forEach(cd => cd.verses.forEach(vv => all.push({ch:cd.ch, v:vv.v, t:vv.t})));
+    const selIdx = all.findIndex(x => x.ch === ch && x.v === v);
+    if(selIdx < 0) return [];
+    const start = Math.max(0, selIdx - 10);
+    const end = Math.min(all.length - 1, selIdx + 10);
+    return all.slice(start, end + 1).map(x => ({...x, isSelected: x.ch === ch && x.v === v}));
+  }
+
+  function renderVerseText(text){
+    return text.split(/(\s+)/).map((token, i) => {
+      const core = token.replace(/[^a-zA-Z]/g,'').toLowerCase();
+      if(core && KEY_WORDS.has(core)){
+        return <span key={i} style={{color:'#e05555',fontWeight:600}}>{token}</span>;
+      }
+      return <span key={i}>{token}</span>;
+    });
+  }
+
+  function handleSearch(val){
+    setSearchInput(val);
+    if(!val.trim()){ setSearchRefs(null); return; }
+    // Strip all punctuation (dashes, quotes, periods, commas, etc.) before matching
+    const normalize = s => s.toLowerCase().replace(/[-–—"'"'.,;:!?(){}\[\]\/\\]/g, ' ').replace(/\s+/g, ' ').trim();
+    const phrase = normalize(val.trim());
+    const refs = [];
+    CHAPTERS_DATA.forEach(cd => cd.verses.forEach(vv => {
+      if(normalize(vv.t).includes(phrase)) refs.push(`John ${cd.ch}:${vv.v}`);
+    }));
+    setSearchRefs(refs);
+  }
+
+  const navBtn = {
+    fontFamily:"'Cinzel',serif", fontSize:'.72rem', letterSpacing:'.07em',
+    padding:'.45rem 1.2rem', borderRadius:8, border:'1px solid var(--c-accent-a)',
+    background:'var(--c-sel)', color:'var(--c-accent)', cursor:'pointer', transition:'all .18s',
+  };
+
+  /* ── CHAPTER SELECTION ── */
+  if(ajPhase === 'chapters'){
+    return (
+      <div style={{minHeight:'100vh', position:'relative'}}>
+        <div style={{position:'fixed',top:'1.1rem',right:'1rem',zIndex:60}}>
+          <button className="kq-nav-btn" onClick={onBack}>Exit</button>
+        </div>
+        <div style={{maxWidth:600, margin:'0 auto', padding:'5rem 1rem 4rem', fontFamily:"'Crimson Pro',serif", color:'var(--c-body)'}}>
+          <div style={{textAlign:'center', marginBottom:'2.2rem'}}>
+            <div style={{fontFamily:"'Cinzel',serif", fontSize:'clamp(1.2rem,3.5vw,1.8rem)', fontWeight:600, letterSpacing:'.08em', color:'var(--c-title)', marginBottom:'.3rem'}}>
+              Answer Judge Material
+            </div>
+          </div>
+          <div style={{display:'flex', flexWrap:'wrap', gap:'.5rem', justifyContent:'center'}}>
+            {allChapters.map(ch => (
+              <button key={ch}
+                onClick={()=>{ setAjCh(ch); setAjPhase('verses'); }}
+                style={{fontFamily:"'Cinzel',serif", fontSize:'.82rem', width:'3rem', height:'3rem',
+                  borderRadius:10, border:'1px solid var(--c-accent-a)',
+                  background:'var(--c-sel)', color:'var(--c-title)', cursor:'pointer',
+                  transition:'all .15s', letterSpacing:'.04em'}}
+                onMouseEnter={e=>{e.currentTarget.style.background='var(--c-card)';e.currentTarget.style.borderColor='var(--c-accent)';}}
+                onMouseLeave={e=>{e.currentTarget.style.background='var(--c-sel)';e.currentTarget.style.borderColor='var(--c-accent-a)';}}>
+                {ch}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  /* ── VERSE SELECTION ── */
+  if(ajPhase === 'verses'){
+    const verses = getVerseList(ajCh);
+    return (
+      <div style={{minHeight:'100vh', position:'relative'}}>
+        <div style={{position:'fixed',top:'1.1rem',left:'1rem',zIndex:60}}>
+          <button className="kq-nav-btn" onClick={()=>setAjPhase('chapters')}>← Back</button>
+        </div>
+        <div style={{position:'fixed',top:'1.1rem',right:'1rem',zIndex:60}}>
+          <button className="kq-nav-btn" onClick={onBack}>Exit</button>
+        </div>
+        <div style={{maxWidth:600, margin:'0 auto', padding:'5rem 1rem 4rem', fontFamily:"'Crimson Pro',serif", color:'var(--c-body)'}}>
+          <div style={{textAlign:'center', marginBottom:'1.8rem', fontFamily:"'Cinzel',serif", fontSize:'1rem', letterSpacing:'.1em', color:'var(--c-accent)'}}>
+            CHAPTER {ajCh}
+          </div>
+          <div style={{display:'flex', flexWrap:'wrap', gap:'.45rem', justifyContent:'center'}}>
+            {verses.map(vv => (
+              <button key={vv.v}
+                onClick={()=>openVerse(ajCh, vv.v)}
+                style={{fontFamily:"'Cinzel',serif", fontSize:'.78rem',
+                  minWidth:'2.6rem', height:'2.6rem', padding:'0 .4rem',
+                  borderRadius:8, border:'1px solid var(--c-border)',
+                  background:'var(--c-sel)', color:'var(--c-muted)', cursor:'pointer', transition:'all .15s'}}
+                onMouseEnter={e=>{e.currentTarget.style.background='var(--c-card)';e.currentTarget.style.color='var(--c-title)';e.currentTarget.style.borderColor='var(--c-accent-a)';}}
+                onMouseLeave={e=>{e.currentTarget.style.background='var(--c-sel)';e.currentTarget.style.color='var(--c-muted)';e.currentTarget.style.borderColor='var(--c-border)';}}>
+                {vv.v}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  /* ── READER VIEW ── */
+  const contextVerses = getContextVerses(ajCh, ajVerse);
+
+  return (
+    <div style={{minHeight:'100vh', position:'relative'}}>
+      {/* Back button top-left */}
+      <div style={{position:'fixed',top:'1.1rem',left:'1rem',zIndex:60}}>
+        <button className="kq-nav-btn" onClick={()=>setAjPhase('chapters')}>← Back</button>
+      </div>
+      {/* Reference label top-right */}
+      <div style={{position:'fixed', top:'1.1rem', right:'1rem', zIndex:60,
+        fontFamily:"'Cinzel',serif", fontSize:'.7rem', color:'var(--c-muted)',
+        background:'var(--c-sel)', padding:'.3rem .8rem', borderRadius:20,
+        border:'1px solid var(--c-border)', pointerEvents:'none'}}>
+        John {ajCh}:{ajVerse}
+      </div>
+
+      {/* Scrollable verse list */}
+      <div ref={readerRef} style={{maxWidth:680, margin:'0 auto', padding:'5rem 1rem 10rem', fontFamily:"'Crimson Pro',serif", color:'var(--c-body)'}}>
+        {contextVerses.map(cv => (
+          <div key={`${cv.ch}-${cv.v}`}
+            id={cv.isSelected ? 'aj-selected-verse' : undefined}
+            style={{
+              display:'flex', gap:'.6rem', marginBottom:'.6rem',
+              padding:'.85rem 1rem', borderRadius:10,
+              background: cv.isSelected ? 'rgba(201,162,39,0.14)' : 'var(--c-card)',
+              border: cv.isSelected ? '1px solid rgba(201,162,39,0.55)' : '1px solid var(--c-border)',
+              boxShadow: cv.isSelected ? '0 0 22px rgba(201,162,39,0.32), 0 0 6px rgba(201,162,39,0.2)' : 'none',
+              opacity: cv.isSelected ? 1 : 0.52,
+              backdropFilter:'blur(4px)',
+            }}>
+            <div style={{fontFamily:"'Cinzel',serif", fontSize:'.65rem',
+              color: cv.isSelected ? 'var(--c-accent)' : 'var(--c-vmuted)',
+              minWidth:'2.8rem', paddingTop:'.25rem', letterSpacing:'.03em', flexShrink:0}}>
+              {cv.ch}:{cv.v}
+            </div>
+            <div style={{flex:1, lineHeight:1.85, fontSize:'1.02rem',
+              color: cv.isSelected ? 'var(--c-title)' : 'var(--c-body)'}}>
+              {renderVerseText(cv.t)}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Fixed search bar at very bottom */}
+      <div style={{position:'fixed', bottom:0, left:0, right:0, zIndex:50,
+        background:'rgba(13,2,33,0.96)', borderTop:'1px solid var(--c-border)',
+        backdropFilter:'blur(8px)', padding:'.75rem 1rem'}}>
+        <div style={{maxWidth:680, margin:'0 auto'}}>
+          <input
+            type="text"
+            placeholder="Search a phrase… get all references"
+            value={searchInput}
+            onChange={e=>handleSearch(e.target.value)}
+            style={{width:'100%', background:'var(--c-input)', border:'1px solid var(--c-accent-a)',
+              borderRadius:8, padding:'.5rem .9rem', fontFamily:"'Crimson Pro',serif",
+              fontSize:'1rem', color:'var(--c-title)', outline:'none',
+              marginBottom: searchRefs ? '.5rem' : 0}}
+          />
+          {searchRefs !== null && (
+            <div style={{fontFamily:"'Cinzel',serif", fontSize:'.7rem', color:'var(--c-muted)',
+              lineHeight:1.9, maxHeight:'5.5rem', overflowY:'auto', letterSpacing:'.03em'}}>
+              {searchRefs.length === 0
+                ? <span style={{fontStyle:'italic', color:'var(--c-vmuted)'}}>No matches found</span>
+                : searchRefs.map((r,i) => (
+                    <span key={i} style={{marginRight:'.7rem', color:'var(--c-accent)'}}>{r}</span>
+                  ))
+              }
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function MoreToolsPage({ onBack, onKeywords, onStudy, onRefMatch, onDrag, onSectionLocator, onOddOneOut, onSituationQuotations, onAnswerJudge }) {
   const canvasRef = React.useRef(null);
 
   React.useEffect(()=>{
@@ -5802,6 +6483,8 @@ function MoreToolsPage({ onBack, onKeywords, onStudy, onRefMatch, onDrag, onSect
     { icon:'🧺', name:'Drag Study Game', desc:'Sort keywords, phrases & jump points into chapter baskets', action: onDrag },
     { icon:'🧭', name:'Section Locator', desc:'Match section headings to chapters — or flip it around', action: onSectionLocator },
     { icon:'odd', name:'Odd One Out', desc:'Three from one chapter, one from another — spot the intruder', action: onOddOneOut },
+    { icon:'🌱', name:'Situation Quotations', desc:'What was the unique start of each spoken word in John?', action: onSituationQuotations },
+    { icon:'⚖️', name:'Answer Judge Material', desc:'Navigate John by chapter and verse — glowing context reader', action: onAnswerJudge },
   ];
 
   return (
@@ -5812,8 +6495,8 @@ function MoreToolsPage({ onBack, onKeywords, onStudy, onRefMatch, onDrag, onSect
           <button className="kq-nav-btn" onClick={onBack}>← Back</button>
         </div>
         <div style={{paddingTop:'3rem'}}>
-          <div className="tools-title">More Tools</div>
-          <div className="tools-subtitle">Study smarter · every verse, every angle</div>
+          <div className="tools-title" style={{textShadow:'0 2px 8px rgba(0,0,0,0.8)',background:'rgba(0,0,0,0.35)',display:'inline-block',padding:'.3rem 1.2rem',borderRadius:10}}>More Tools</div>
+          <div className="tools-subtitle" style={{textShadow:'0 1px 4px rgba(0,0,0,0.7)',background:'rgba(0,0,0,0.25)',display:'inline-block',padding:'.15rem .9rem',borderRadius:8}}>Study smarter · every verse, every angle</div>
           <div className="tools-grid">
             {tools.map((tool,i)=>(
               <div key={i} className="tool-card"
@@ -5998,6 +6681,14 @@ function App({ onScore }){
     return <SectionLocatorPage onBack={()=>setPage('tools')} />;
   }
 
+  if(page === 'answerjudge'){
+    return <AnswerJudgeMaterialPage onBack={()=>setPage('tools')} />;
+  }
+
+  if(page === 'situationquotations'){
+    return <SituationQuotationsPage onBack={()=>setPage('tools')} />;
+  }
+
   if(page === 'oddoneout'){
     return <OddOneOutPage onBack={()=>setPage('tools')} />;
   }
@@ -6011,6 +6702,8 @@ function App({ onScore }){
       onDrag={()=>setPage('drag')}
       onSectionLocator={()=>setPage('seclocator')}
       onOddOneOut={()=>setPage('oddoneout')}
+      onSituationQuotations={()=>setPage('situationquotations')}
+      onAnswerJudge={()=>setPage('answerjudge')}
     />;
   }
 
